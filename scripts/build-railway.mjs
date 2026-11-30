@@ -14,6 +14,8 @@ await build({
   platform: 'node',
   format: 'esm',
   target: 'es2022',
+  charset: 'utf8',
+  minifyWhitespace: true,
   define: { EMBEDDED_CLAWD_PERSONA: JSON.stringify(persona) },
   outfile: 'dist/railway-function.ts',
   stdin: {
