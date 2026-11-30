@@ -15,6 +15,8 @@ The operator explicitly allows direct conversation replies and displaying the co
 
 Show Discord’s typing indicator in the originating channel or DM while preparing an authorized conversational reply.
 
+In AGENTS and its threads, a human can continue a conversation in the same channel or thread for three minutes after Clawd replies. End this follow-up when another human takes the floor, the member addresses someone else, or the exchange ends. A successful reply renews the window.
+
 In AGENTS and its threads, other bot accounts may address Clawd by explicit mention or by replying to Clawd. Limit automated conversations to three replies per channel or thread across all bots until a human addresses Clawd there. Only human users can request server actions.
 
 ## Publication du projet Clawd

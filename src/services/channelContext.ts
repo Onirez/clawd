@@ -15,6 +15,7 @@ export interface HistoryRequest {
   channel: TextBasedChannel | null;
   before: string;
   anchor?: string;
+  previousReply?: string;
   botId?: string;
   botCanRead: boolean;
   canStillRead?: () => boolean;
@@ -23,7 +24,8 @@ export interface HistoryRequest {
 const excerptLimit = 800;
 
 export async function readChannelContext(guildId: string, channelId: string, speakerId: string, request: HistoryRequest, limit: HistoryLimit = 10) {
-  const { channel, before, anchor } = request;
+  const { channel, before } = request;
+  const anchor = request.anchor ?? request.previousReply;
   if (!channel || !('guildId' in channel) || channel.guildId !== guildId || channel.id !== channelId) {
     return { error: 'Le salon de la question est inaccessible.' } as const;
   }
@@ -53,13 +55,13 @@ export async function readChannelContext(guildId: string, channelId: string, spe
     'SELECT erased_at FROM memory_revisions WHERE guild_id=$1', [guildId])).rows[0]?.erased_at.getTime() ?? 0 : 0;
   const usable = eligible.filter(m => !skipped.has(m.author.id) &&
     !(m.replyAuthor && skipped.has(m.replyAuthor)) && (!m.fromClawd || m.profileTarget || m.createdTimestamp > lastErase));
-  if (anchor && !usable.some(m => m.id === anchor)) {
-    return { error: page.has(anchor) ? 'Je ne peux pas reprendre cet extrait avec les réglages de confidentialité du salon. Tu peux citer un autre message.'
+  if (request.anchor && !usable.some(m => m.id === request.anchor)) {
+    return { error: page.has(request.anchor) ? 'Je ne peux pas reprendre cet extrait avec les réglages de confidentialité du salon. Tu peux citer un autre message.'
       : 'Je ne retrouve pas le message cité dans ce salon. Tu peux coller le passage ou citer un autre message.' } as const;
   }
   const lastStart = Math.max(0, usable.length - limit);
-  const centered = usable.findIndex(m => m.id === anchor) - Math.floor(limit / 2);
-  const offset = anchor ? Math.max(0, Math.min(centered, lastStart)) : lastStart;
+  const targetIndex = usable.findIndex(m => m.id === anchor);
+  const offset = targetIndex >= 0 ? Math.max(0, Math.min(targetIndex - Math.floor(limit / 2), lastStart)) : lastStart;
   return { more: page.size >= limit && limit < 50, messages: usable.slice(offset, offset + limit).map(m => ({
     author_name: m.fromClawd ? 'Clawd' : m.author.displayName, content: m.profileTarget && m.createdTimestamp <= lastErase ? hiddenProfileText : m.content.slice(0, excerptLimit),
     ...(m.author.id === speakerId && { de_interlocuteur: true }),

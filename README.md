@@ -98,6 +98,8 @@ Clawd reconnaît l’auteur par l’identifiant de son compte, même en cas d’
 | Mention ou réponse à un message du bot | Hors de la catégorie AGENTS (`1574094410830844105`), écrire la mention explicite du bot. Une réponse Discord ordinaire, même avec notification automatique, ne suffit pas. Les salons dédiés de `ANSWER_CHANNELS` doivent appartenir à AGENTS. |
 | `/optout` | La mémoire associée est effacée et le traitement de ses messages est désactivé. Un deuxième `/optout` le réactive. |
 
+Dans AGENTS, après une réponse de Clawd, le même membre peut continuer à écrire directement dans le même salon ou fil pendant trois minutes. Chaque réponse de Clawd renouvelle ce délai. Le suivi se termine si un autre membre prend la parole, si le membre s’adresse à quelqu’un d’autre ou s’il clôt l’échange par « ok » ou « merci ». Un simple salut reçoit une réponse sans recherche dans l’historique.
+
 Dans les serveurs listés dans `CONTEXT_GUILDS`, Clawd commence avec les dix messages du salon ou du fil et peut élargir la lecture à 25 puis à 50 s’il lui manque un détail pour répondre (800 caractères par message). Pour revenir sur un échange ancien, réponds au message en mentionnant le bot dans le même salon. Le membre et le bot doivent avoir accès à l’historique. Les messages des auteurs ayant activé `/optout` sont exclus. Le bot transmet l’extrait à OpenRouter pour la réponse, sans l’enregistrer dans sa base.
 
 Pour une pause personnelle, écris « @Clawd tais-toi ». Reprends avec « @Clawd tu peux reparler ». En MP, écris simplement la phrase. Le propriétaire Discord de l’application peut ajouter « dans ce salon » ou « dans ce fil » à ces demandes pour les appliquer à tous dans cette conversation. Ces préférences survivent aux redémarrages.

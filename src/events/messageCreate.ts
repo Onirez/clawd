@@ -13,6 +13,7 @@ import { isSilenced, processSilence, silenceInstruction } from '../discord/silen
 import { reserveBotReply, renewBotReplies } from '../discord/botDialogue.js';
 import { messageText } from '../discord/messageText.js';
 import { BOT_NAME } from '../discord/identity.js';
+import { beginHumanTurn } from '../discord/followUp.js';
 
 // Anti-spam : limite les réponses par utilisateur
 const cooldown = new Map<string, number>();
@@ -21,6 +22,9 @@ const COOLDOWN_MS = 5_000;
 export async function onMessageCreate(message: Message): Promise<void> {
   let solicited = false;
   let stopTyping: (() => void) | undefined;
+  let turn: ReturnType<typeof beginHumanTurn>;
+  let following = false;
+  const canContinue = () => !following || (turn?.active() && inAgents(message.channel));
   try {
     if (message.webhookId || message.system || message.author.id === message.client.user?.id) return;
     if (!message.inGuild()) {
@@ -55,7 +59,12 @@ export async function onMessageCreate(message: Message): Promise<void> {
     }
     const addressed = mentioned || repliedToMe;
     if (automated && (!addressed || !question || action || requestText === '/optout' || profileCommand(question) || silenceInstruction(requestText))) return;
-    if (!mentioned && !(agents && (repliedToMe || inAnswerChannel || action))) return;
+    const direct = addressed || inAnswerChannel || !!action;
+    if (agents && !automated) {
+      turn = beginHumanTurn(message, direct);
+      if (!turn) return;
+    } else if (!(mentioned || (agents && repliedToMe))) return;
+    following = !addressed && !action && !!turn?.continuation;
     if (requestText === '/optout') {
       stopTyping = startTyping(message.channel);
       const stopped = await toggleOptOut(message.guildId, message.author.id);
@@ -65,6 +74,7 @@ export async function onMessageCreate(message: Message): Promise<void> {
 
     if (await isOptedOut(message.guildId, message.author.id)) return;
     if (await processSilence(message, silenceInstruction(requestText))) return;
+    if (!canContinue()) return;
     if (automated) {
       if (!await reserveBotReply(message.channelId, message.id)) return;
     } else if (agents && addressed) {
@@ -81,7 +91,9 @@ export async function onMessageCreate(message: Message): Promise<void> {
       stopTyping = startTyping(message.channel);
       const content = await manageProfile(preferences, message.guildId, message.author.id, message.author.displayName);
       if (content && !await isSilenced(message) && !await isOptedOut(message.guildId, message.author.id)) {
-        await message.reply({ content, allowedMentions: { parse: [], repliedUser: false } });
+        if (!canContinue()) return;
+        const reply = await message.reply({ content, allowedMentions: { parse: [], repliedUser: false } });
+        turn?.published(reply?.id);
       }
       return;
     }
@@ -99,16 +111,18 @@ export async function onMessageCreate(message: Message): Promise<void> {
       // ─── 3. Anti-spam ──────────────────────────────────────
       const key = `${message.guildId}:${message.author.id}`;
       const last = cooldown.get(key) ?? 0;
-      if (Date.now() - last < COOLDOWN_MS) return;
-      cooldown.set(key, Date.now());
-      setTimeout(() => cooldown.delete(key), COOLDOWN_MS).unref();
+      if (!turn?.priorReply && Date.now() - last < COOLDOWN_MS) return;
+      const started = Date.now();
+      cooldown.set(key, started);
+      setTimeout(() => { if (cooldown.get(key) === started) cooldown.delete(key); }, COOLDOWN_MS).unref();
     }
     stopTyping = startTyping(message.channel);
 
     // ─── 4. Nettoyage de la question ───────────────────────
     if (!question) {
-      await message.reply(message.attachments?.size || message.stickers?.size
+      const reply = await message.reply(message.attachments?.size || message.stickers?.size
         ? 'Je vois la pièce jointe. Décris-la ou colle le passage qui t’intéresse.' : 'Ouais, je t’écoute.');
+      turn?.published(reply?.id);
       return;
     }
 
@@ -120,7 +134,7 @@ export async function onMessageCreate(message: Message): Promise<void> {
       channelId: message.channelId,
       userId: message.author.id,
       displayName: message.author.displayName,
-      isPaused: () => isSilenced(message),
+      isPaused: async () => !canContinue() || await isSilenced(message),
       owner: !automated && isKnownOwner(message.client, message.author.id),
       automated,
       question,
@@ -130,6 +144,7 @@ export async function onMessageCreate(message: Message): Promise<void> {
         botId: me,
         anchor: config.contextGuilds.includes(message.guildId) && repliedInChannel
           ? message.reference?.messageId : undefined,
+        previousReply: following ? turn?.priorReply : undefined,
         canStillRead: () => !!message.member?.permissionsIn(message.channel).has(required) &&
           !!message.guild?.members.me?.permissionsIn(message.channel).has(required),
         botCanRead: bot?.permissionsIn(message.channel).has(required) ?? false,
@@ -137,18 +152,21 @@ export async function onMessageCreate(message: Message): Promise<void> {
     });
 
     if (!answer || await isSilenced(message) || await isOptedOut(message.guildId, message.author.id)) return;
-    await message.reply({
+    if (!canContinue()) return;
+    const reply = await message.reply({
       content: answer.slice(0, 1990), // limite Discord
       allowedMentions: { parse: [], repliedUser: false },
     });
+    turn?.published(reply?.id);
   } catch (e) {
     console.error('Traitement du message indisponible.', e instanceof Error ? e.name : 'Erreur');
-    if (message.author.bot || !solicited || !message.guildId || await isSilenced(message).catch(() => true) ||
+    if (!canContinue() || message.author.bot || !solicited || !message.guildId || await isSilenced(message).catch(() => true) ||
         await isOptedOut(message.guildId, message.author.id).catch(() => true)) return;
     await message
       .reply("Désolé, je n'ai pas pu répondre — réessaie dans un instant.")
       .catch(() => {});
   } finally {
+    turn?.finish();
     stopTyping?.();
   }
 }

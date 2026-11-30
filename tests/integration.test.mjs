@@ -32,6 +32,40 @@ test('L’indicateur se renouvelle pendant une réponse longue et cesse après l
   assert.equal(pulses, 4);
 });
 
+test('Le suivi expire trois minutes après la dernière publication et se ferme quand la discussion change', async t => {
+  const { beginHumanTurn } = await import('../dist/discord/followUp.js');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let id = 4000;
+  const next = (direct, extra = {}) => beginHumanTurn({
+    id: String(++id), channelId: 'suivi', author: { id: 'Lou' }, type: 0, content: 'Et ensuite ?', ...extra,
+  }, direct);
+  for (const extra of [
+    { author: { id: 'Alex' } }, { content: '<@123> tu en penses quoi ?' }, { content: 'merci !' },
+    { type: 19, reference: { messageId: '200' } }, { content: '' },
+  ]) {
+    const first = next(true);
+    first.published(String(++id));
+    assert.equal(next(false, extra), undefined);
+    assert.equal(next(false), undefined);
+  }
+  const pending = next(true);
+  assert.equal(next(false, { author: { id: 'Alex' } }), undefined);
+  pending.published(String(++id));
+  assert.equal(next(false), undefined);
+
+  next(true).published(String(++id));
+  t.mock.timers.tick(120_000);
+  assert.equal(next(false, { channelId: 'autre-fil' }), undefined);
+  const second = next(false);
+  second.published(String(++id));
+  t.mock.timers.tick(120_000);
+  const third = next(false);
+  assert.equal(third.priorReply, String(id - 1));
+  third.published(String(++id));
+  t.mock.timers.tick(180_001);
+  assert.equal(next(false), undefined);
+});
+
 test('Intégration locale du bot', async t => {
   const db = await PGlite.create({ extensions: { vector } });
   const socket = new PGLiteSocketServer({ db, host: '127.0.0.1', port: 0, maxConnections: 10 });
@@ -595,6 +629,75 @@ test('Intégration locale du bot', async t => {
       await onMessageCreate({...message, id:'802', author:{id:'nouveau',displayName:'Léa'}});
       assert.match(sent.at(-1).content,/autre message/);
       assert.equal(calls.length, attempts);
+    });
+
+    await t.test('« selem @Clawd » puis correction immédiate sans ping dans un fil AGENTS', async () => {
+      const room = 'suivi-capture', reads = [], posted = [], history = new Map();
+      const human = { id: 'onirez-suivi', displayName: 'Onirez' };
+      const bot = { id: '42', displayName: 'Clawd', bot: true };
+      const permissions = { permissionsIn: () => ({ has: () => true }) };
+      const channel = { id: room, guildId: contextGuild, parentId: 'parent', parent: { parentId: category },
+        isThread: () => true, sendTyping: async () => {}, messages: { fetch: async options => {
+          reads.push(options); return history;
+        } } };
+      const add = (id, author, content) => history.set(id, {
+        id, author, content, guildId: contextGuild, channelId: room, flags: { has: () => false }, createdTimestamp: Date.now(),
+      });
+      const send = async (id, content, extra = {}) => {
+        const author = extra.author ?? human;
+        if (!extra.channelId || extra.channelId === room) add(id, author, content);
+        await onMessageCreate({ id, author, content, type: 0, guildId: contextGuild, channelId: room, channel,
+          guild: { members: { me: permissions } }, member: permissions, inGuild: () => true, client: { user: bot },
+          mentions: { users: { has: () => content.includes('<@42>') } }, reply: async payload => {
+            const replyId = String(Number(id) + 1);
+            add(replyId, bot, payload.content);
+            posted.push(payload.content);
+            return { id: replyId };
+          }, ...extra });
+      };
+      add('3090', { id: 'autre', displayName: 'Alex' }, 'Qui veut faire un défi CS2 ?');
+      const start = calls.length;
+      scriptedReplies.push('Salut !');
+      await send('3100', 'selem <@42>');
+      assert.deepEqual(posted, ['Salut !']);
+      assert.deepEqual(reads, []);
+      assert.deepEqual(calls.slice(start).map(c => c.path), ['/chat/completions']);
+      const prompt = () => JSON.parse(calls.at(-1).body.messages.at(-1).content);
+      assert.deepEqual([prompt().messages_du_salon, prompt().documentation, prompt().resumes_du_salon], [[], [], []]);
+
+      await send('3102', 'Moi aussi', { author: { id: 'autre-bot', displayName: 'Bot', bot: true } });
+      await send('3103', 'Le défi ?', { channelId: 'autre-fil', channel: { ...channel, id: 'autre-fil', parent: { parentId: 'ailleurs' } } });
+      assert.equal(calls.length, start + 1);
+      scriptedReplies.push('Oui, le défi venait du message d’Alex.');
+      const correction = "je t’ai rien demandé pour un défi cs2";
+      await send('3104', correction);
+      assert.equal(posted.length, 2);
+      assert.equal(prompt().question, correction);
+      assert.deepEqual(reads, [{ around: '3101', limit: 10, cache: false }]);
+      assert.deepEqual(prompt().messages_du_salon.find(m => m.cible),
+        { author_name: 'Clawd', content: 'Salut !', de_clawd: true, cible: true });
+      assert.deepEqual(prompt().messages_du_salon.filter(m => m.de_interlocuteur).map(m => m.content), ['selem <@42>']);
+      const after = calls.length;
+      await send('3104', correction);
+      await send('3106', 'ça joue ?', { author: { id: 'autre', displayName: 'Alex' } });
+      await send('3107', 'une autre question');
+      assert.equal(calls.length, after);
+      assert.equal(posted.length, 2);
+      const saved = await pool.query('SELECT message_id FROM messages WHERE channel_id=$1 ORDER BY id', [room]);
+      assert.deepEqual(saved.rows.map(r => r.message_id), ['3100', '3104']);
+
+      const alex = { author: { id: 'suivi-alex', displayName: 'Alex' } };
+      await send('3110', '<@42> salut', alex);
+      history.delete('3111');
+      await send('3112', 'Tu es là ?', alex);
+      assert.equal(posted.length, 4);
+      assert.equal(prompt().question, 'Tu es là ?');
+      assert.equal(prompt().messages_du_salon.some(m => m.cible), false);
+      await memory.toggleOptOut(contextGuild, alex.author.id);
+      const optedOut = calls.length;
+      await send('3114', 'Tu peux préciser ?', alex);
+      assert.equal(calls.length, optedOut);
+      assert.equal(posted.length, 4);
     });
 
     await t.test('La sortie est contrôlée, reformulée une seule fois et bornée pour Discord', async () => {

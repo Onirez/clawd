@@ -31,13 +31,16 @@ export async function answerQuestion(input: AnswerInput): Promise<string> {
   const canRead = input.canReadHistory && (!live || request?.botCanRead === true);
   if (request?.anchor && !live) return 'La lecture d’un ancien échange est désactivée sur ce serveur.';
   if (request?.anchor && !canRead) return 'Pour lire ce message, toi et le bot devez pouvoir consulter l’historique de ce salon.';
-  const history = live && canRead && request ? await readChannelContext(guildId, channelId, userId, request) : undefined;
-  if (history?.error) return history.error;
-  const social = /^(?:yo|salut|coucou|cc|wesh|bonjour|bonsoir|ça va(?: bg)?|merci|t['’]es qui|qui es[- ]tu)[\s.!?]*$/iu.test(question);
+  const words = question.toLowerCase().replace(/^[\s,.!?]+|[\s,.!?]+$/gu, '')
+    .replace(/^clawd[\s,.!?]+|[\s,.!?]+clawd$/gu, '').trim();
+  const greeting = /^(?:yo|salut|slt|s[ae]l[ae]m|coucou|cc|wesh|bonjour|bonsoir|hello|hey|ça va(?: bg)?)[\s.!?]*$/u.test(words);
+  const social = greeting || /^(?:merci|t['’]es qui|qui es[- ]tu)$/u.test(words);
+  const history = !greeting && live && canRead && request ? await readChannelContext(guildId, channelId, userId, request) : undefined;
+  if (history?.error && (!request?.previousReply || request.anchor)) return history.error;
   const vector = social ? null : await embed(question).then(v => JSON.stringify(v)).catch(() => null);
   const [profile, recent, knowledge, summaries] = await Promise.all([
     input.automated ? undefined : memberProfile(guildId, userId),
-    live ? history?.messages ?? [] : canRead ? recentMessages(guildId, channelId, userId) : [],
+    live || greeting ? history?.messages ?? [] : canRead ? recentMessages(guildId, channelId, userId) : [],
     !social ? retrieveKnowledge(guildId, canRead ? channelId : null, question, vector) : [],
     !social && canRead ? retrieveSummaries(guildId, channelId, question, vector) : [],
   ]);

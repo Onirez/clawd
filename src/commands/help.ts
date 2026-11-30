@@ -23,7 +23,7 @@ export const help: Command = {
         { name: '/help', value: 'Affiche ce message.' },
         { name: '/optout', value: 'Efface ta mémoire sur ce serveur et désactive le traitement de tes messages. Réutilise la commande pour le réactiver.' },
       )
-      .setFooter({ text: `Pour discuter, mentionne @${BOT_NAME}. Réponds à un ancien message pour le retrouver. Pour faire une pause ici, écris « @Clawd tais-toi ». Pour reprendre, « @Clawd tu peux reparler ».` });
+      .setFooter({ text: `Pour discuter, mentionne @${BOT_NAME}. Dans AGENTS, tu peux enchaîner sans mention pendant trois minutes après ma réponse, dans le même salon ou fil. Réponds à un ancien message pour le retrouver. Pour faire une pause ici, écris « @Clawd tais-toi ». Pour reprendre, « @Clawd tu peux reparler ».` });
 
     if (config.privacyUrl) embed.setURL(config.privacyUrl).addFields({
       name: 'Confidentialité',
