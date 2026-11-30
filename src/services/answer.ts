@@ -1,0 +1,67 @@
+import { config } from '../config.js';
+import { conversationReply } from '../core/conversation.js';
+import { privateContent } from '../core/privacy.js';
+import { embed } from '../core/embed.js';
+import { buildPrompt } from '../core/context.js';
+import { isOptedOut, memoryRevision, recentMessages } from '../core/memory.js';
+import { retrieveKnowledge, retrieveSummaries } from '../rag/retrieve.js';
+import { readChannelContext, type HistoryRequest } from './channelContext.js';
+
+export interface AnswerInput {
+  guildId: string;
+  channelId: string;
+  userId: string;
+  displayName: string;
+  question: string;
+  canReadHistory: boolean;
+  history?: HistoryRequest;
+  owner?: boolean;
+  isPaused?: () => Promise<boolean>;
+}
+
+export async function answerQuestion(input: AnswerInput): Promise<string> {
+  const { guildId, channelId, userId, question } = input;
+  const revision = await memoryRevision(guildId);
+  if (await isOptedOut(guildId, userId)) return 'Ton opt-out est actif.';
+  if (privateContent(question)) return 'Il y a une info perso ou un secret dans ton message. Masque-le et renvoie-moi le reste.';
+  const live = config.contextGuilds.includes(guildId);
+  const request = input.history;
+  const canRead = input.canReadHistory && (!live || request?.botCanRead === true);
+  if (request?.anchor && !live) return 'La lecture d’un ancien échange est désactivée sur ce serveur.';
+  if (request?.anchor && !canRead) return 'Pour lire ce message, toi et le bot devez pouvoir consulter l’historique de ce salon.';
+  const history = live && canRead && request ? await readChannelContext(guildId, channelId, request) : undefined;
+  if (history?.error) return history.error;
+  const social = /^(?:yo|salut|coucou|cc|wesh|bonjour|bonsoir|ça va(?: bg)?|merci|t['’]es qui|qui es[- ]tu)[\s.!?]*$/iu.test(question);
+  const vector = social ? null : await embed(question).then(v => JSON.stringify(v)).catch(() => null);
+  const [recent, knowledge, summaries] = await Promise.all([
+    live ? history?.messages ?? [] : canRead ? recentMessages(channelId) : [],
+    !social ? retrieveKnowledge(guildId, canRead ? channelId : null, question, vector) : [],
+    !social && canRead ? retrieveSummaries(guildId, channelId, question, vector) : [],
+  ]);
+  const promptFor = (entries: typeof recent) => buildPrompt({
+    interlocutor: privateContent(input.displayName) ? 'membre' : input.displayName,
+    recent: entries.filter(m => !privateContent(m.content) && !privateContent(m.author_name)),
+    knowledge: knowledge.filter(k => !privateContent(k.chunk) && !privateContent(k.source)),
+    summaries: summaries.filter(s => !privateContent(s)), question, owner: input.owner,
+  });
+  const modified = 'La mémoire du serveur a changé pendant la recherche. Relance ta question.';
+  const checkAccess = async () => {
+    if (canRead && request?.canStillRead && !request.canStillRead()) return 'L’accès à l’historique de ce salon a changé.';
+    if (await memoryRevision(guildId) !== revision) return modified;
+  };
+  const invalid = await checkAccess();
+  if (invalid) return invalid;
+  const text = await conversationReply(promptFor(recent), { guildId, channelId }, history?.more && request
+    ? async limit => {
+      const invalid = await checkAccess();
+      if (invalid) return { stop: invalid };
+      if (await input.isPaused?.()) return { stop: '' };
+      const expanded = await readChannelContext(guildId, channelId, request, limit);
+      if (expanded.error !== undefined) return { stop: expanded.error };
+      if (await input.isPaused?.()) return { stop: '' };
+      const changed = await checkAccess();
+      return changed ? { stop: changed } : { messages: promptFor(expanded.messages), more: expanded.more };
+    }
+    : undefined);
+  return (await checkAccess()) ?? text;
+}

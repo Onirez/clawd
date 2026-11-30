@@ -1,0 +1,48 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: bot
+      POSTGRES_DB: bot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Renseigner le mot de passe hexadecimal dans .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "bot", "-d", "bot"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    restart: unless-stopped
+
+  tei:
+    image: ghcr.io/huggingface/text-embeddings-inference:${TEI_IMAGE_TAG:-cpu-arm64-1.10}
+    command: ["--model-id", "BAAI/bge-m3", "--pooling", "cls", "--max-batch-tokens", "16384", "--auto-truncate"]
+    volumes:
+      - hfcache:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:80/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 10m
+      retries: 30
+    shm_size: "1g"
+    restart: unless-stopped
+
+  bot:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://bot:${POSTGRES_PASSWORD:?Mot de passe manquant}@postgres:5432/bot
+      EMBED_BASE_URL: http://tei:80/v1
+      EMBED_MODEL: BAAI/bge-m3
+      EMBED_API_KEY: local
+    depends_on:
+      postgres:
+        condition: service_healthy
+      tei:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  hfcache:
