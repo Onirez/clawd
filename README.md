@@ -1,6 +1,6 @@
 # Clawd, bot Discord avec mémoire et documentation
 
-Le bot répond en français avec DeepSeek Flash via OpenRouter. Il recherche les documents avec bge-m3 et le plein texte français de PostgreSQL. Clawd répond aux mentions dans le salon où la question est posée.
+Clawd utilise DeepSeek V4.1 Flash via OpenRouter pour ses réponses en français et ses résumés. Les requêtes pour ce modèle ciblent exclusivement Baidu (`baidu/fp8`). Il recherche les documents avec bge-m3 et le plein texte français de PostgreSQL. Clawd répond aux mentions dans le salon où la question est posée.
 
 ## Démarrage
 

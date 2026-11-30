@@ -24,7 +24,7 @@ L’extrait du salon peut inclure les messages visibles d’autres bots ou inté
 
 ## Qui reçoit les données
 
-Discord assure la réception des commandes et l’affichage des réponses. OpenRouter transmet les questions, le contexte nécessaire aux réponses et les extraits à résumer au fournisseur qui exécute le modèle DeepSeek Flash. Le fournisseur de vectorisation reçoit les textes à rechercher ou à indexer. Le personnel qui gère l’infrastructure peut accéder aux données nécessaires à l’exploitation.
+Discord assure la réception des commandes et l’affichage des réponses. OpenRouter transmet les questions, le contexte nécessaire aux réponses et les extraits à résumer à Baidu, qui exécute DeepSeek V4.1 Flash. Le fournisseur de vectorisation reçoit les textes à rechercher ou à indexer. Le personnel qui gère l’infrastructure peut accéder aux données nécessaires à l’exploitation.
 
 [Préciser la configuration réellement utilisée. Sur Railway, le bot tourne chez Railway, les données résident chez Neon et les textes à vectoriser passent par OpenRouter et le fournisseur choisi pour BGE-M3. Sur Oracle, PostgreSQL et la vectorisation tournent sur la VM Oracle. La génération passe par OpenRouter dans les deux configurations.]
 

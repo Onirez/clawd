@@ -179,7 +179,9 @@ test('Intégration locale du bot', async t => {
       assert.match(await answerQuestion({guildId: guild, channelId: channel, userId: member, displayName: 'Membre',
         question: 'Quand ?', canReadHistory: true}), /\[guide\]/);
       assert.deepEqual(calls.map(c => c.path), ['/embeddings','/chat/completions']);
-      assert.deepEqual(calls.map(c => c.body.model), ['baai/bge-m3','deepseek/deepseek-v4.1-flash-1017']);
+      assert.deepEqual(calls.map(c => c.body.model), ['baai/bge-m3','deepseek/deepseek-v4.1-flash']);
+      assert.equal(calls[0].body.provider, undefined);
+      assert.deepEqual(calls[1].body.provider, { only: ['baidu/fp8'] });
       assert.deepEqual(calls[1].body.reasoning, { enabled: false });
       assert.match(calls[1].body.messages.find(m => m.role === 'system').content, /^Tu es Clawd,/);
       checkClawdVoice();
@@ -493,6 +495,8 @@ test('Intégration locale du bot', async t => {
         messageId: 'extrait-' + n, authorId: member, authorName: 'Membre', content: doc });
       await runSummarize();
       await runSummarize();
+      const summaryRequest = calls.findLast(c => c.body.response_format?.type === 'json_object');
+      assert.deepEqual(summaryRequest?.body.provider, { only: ['baidu/fp8'] });
       assert.equal((await retrieveSummaries(guild, channel, 'mardi', vectorValue)).length, 1);
       assert.equal((await retrieveSummaries(guild, 'ailleurs', 'mardi', vectorValue)).length, 0);
       const oldNote = 'Une ancienne note privée.';

@@ -35,6 +35,7 @@ export async function complete(
     reasoning: { enabled: false },
     stream: false,
   };
+  if (config.genProvider) body.provider = { only: [config.genProvider] };
   if (opts.json) body.response_format = { type: 'json_object' };
 
   const res = await fetchWithRetry(`${config.openRouterBaseUrl}/chat/completions`, {

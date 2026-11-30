@@ -22,6 +22,8 @@ const list = (n: string) =>
 const openRouterKey = req('OPENROUTER_API_KEY');
 const openRouterBaseUrl = (process.env.OPENROUTER_BASE_URL?.trim() || 'https://openrouter.ai/api/v1').replace(/\/+$/, '');
 const embedBaseUrl = (process.env.EMBED_BASE_URL?.trim() || openRouterBaseUrl).replace(/\/+$/, '');
+const flashModel = 'deepseek/deepseek-v4.1-flash';
+const genModel = process.env.GEN_MODEL?.trim() || flashModel;
 
 export const config = {
   // Discord
@@ -34,7 +36,8 @@ export const config = {
   // LLM
   openRouterKey,
   openRouterBaseUrl,
-  genModel:        process.env.GEN_MODEL?.trim() || 'deepseek/deepseek-v4.1-flash-1017',
+  genModel,
+  genProvider:     genModel === flashModel ? 'baidu/fp8' : undefined,
   maxOutputTokens: num('MAX_OUTPUT_TOKENS', 500),
 
   // Embeddings
@@ -65,6 +68,7 @@ if (config.chunkOverlap >= config.chunkChars) throw new Error('CHUNK_OVERLAP doi
 export const logConfig = () => {
   console.log('⚙️  Configuration :');
   console.log(`   modèle          : ${config.genModel}`);
+  if (config.genProvider) console.log(`   fournisseur     : ${config.genProvider}`);
   console.log(`   embeddings      : ${config.embedModel} (${config.embedDim}d)`);
   console.log(`   salons "toujours" : ${config.answerChannels.length || 'aucun (mention uniquement)'}`);
   console.log(`   crons           : ${config.enabledCrons ? 'actifs' : 'désactivés'}`);
