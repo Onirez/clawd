@@ -20,6 +20,8 @@ Tu peux aussi faire une pause en écrivant « @Clawd tais-toi », puis reprendre
 
 Quand tu demandes à Clawd de créer ta fiche ou lui donnes directement un réglage, il peut garder dans Neon ton surnom choisi, le ton et la longueur de réponse souhaités. La fiche est associée à ton identifiant Discord et au serveur, ou à ton MP personnel. Le modèle reçoit les réglages de la personne à qui il répond. Le pseudo Discord courant sert de valeur par défaut. « Montre-moi ma fiche » affiche les réglages dans la conversation où tu écris. « Supprime ma fiche » les efface. Dans un serveur, la commande /optout les efface également.
 
+L’extrait du salon peut inclure les messages visibles d’autres bots ou intégrations. Pour borner les échanges entre bots, la base garde l’identifiant du salon, celui du dernier message compté et le nombre de réponses utilisées. Le compteur ne contient pas le texte de l’échange.
+
 ## Qui reçoit les données
 
 Discord assure la réception des commandes et l’affichage des réponses. OpenRouter transmet les questions, le contexte nécessaire aux réponses et les extraits à résumer au fournisseur qui exécute le modèle DeepSeek Flash. Le fournisseur de vectorisation reçoit les textes à rechercher ou à indexer. Le personnel qui gère l’infrastructure peut accéder aux données nécessaires à l’exploitation.

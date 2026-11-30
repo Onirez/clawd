@@ -118,4 +118,10 @@ CREATE TABLE IF NOT EXISTS member_profiles (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (scope_id, user_id)
 );
+
+CREATE TABLE IF NOT EXISTS bot_dialogues (
+  channel_id TEXT PRIMARY KEY,
+  replies SMALLINT NOT NULL CHECK (replies BETWEEN 0 AND 3),
+  last_message_id NUMERIC(20,0) NOT NULL
+);
 `;

@@ -27,7 +27,7 @@ Le test local fonctionne sans compte. Il utilise PostgreSQL embarqué avec pgvec
 
 ### Installation Railway de ce projet
 
-Le code de `bot-discord` est déployé sous forme de Railway Function dans l’environnement **production**. Le service se connecte à Discord par WebSocket. La base Neon de Francfort est reliée par `DATABASE_URL` et contient les neuf tables du bot ainsi que pgvector. [Projet Railway](https://railway.com/project/41b28237-8ee8-41a9-9411-191cdfee7ef0) · [Projet Neon](https://console.neon.tech/app/projects/jolly-resonance-41654023)
+Le code de `bot-discord` est déployé sous forme de Railway Function dans l’environnement **production**. Le service se connecte à Discord par WebSocket. La base Neon de Francfort est reliée par `DATABASE_URL` et contient les tables du bot ainsi que pgvector. [Projet Railway](https://railway.com/project/41b28237-8ee8-41a9-9411-191cdfee7ef0) · [Projet Neon](https://console.neon.tech/app/projects/jolly-resonance-41654023)
 
 Pour activer le bot, compléter `DISCORD_TOKEN`, `DISCORD_CLIENT_ID` et `OPENROUTER_API_KEY` dans **Variables**, puis appliquer le déploiement. Les deux modèles et leur adresse API sont déjà configurés. Les journaux indiquent les noms des champs encore vides au démarrage et la connexion à Discord une fois établie. [Variables du bot](https://railway.com/project/41b28237-8ee8-41a9-9411-191cdfee7ef0/service/b12429ba-a98d-4a05-b490-52efe8293c90/variables?environmentId=136c214e-ef4b-4d4d-b833-79d9a1ed682c)
 
@@ -101,6 +101,10 @@ Clawd reconnaît l’auteur par l’identifiant de son compte, même en cas d’
 Dans les serveurs listés dans `CONTEXT_GUILDS`, Clawd commence avec les dix messages du salon ou du fil et peut élargir la lecture à 25 puis à 50 s’il lui manque un détail pour répondre (800 caractères par message). Pour revenir sur un échange ancien, réponds au message en mentionnant le bot dans le même salon. Le membre et le bot doivent avoir accès à l’historique. Les messages des auteurs ayant activé `/optout` sont exclus. Le bot transmet l’extrait à OpenRouter pour la réponse, sans l’enregistrer dans sa base.
 
 Pour une pause personnelle, écris « @Clawd tais-toi ». Reprends avec « @Clawd tu peux reparler ». En MP, écris simplement la phrase. Le propriétaire Discord de l’application peut ajouter « dans ce salon » ou « dans ce fil » à ces demandes pour les appliquer à tous dans cette conversation. Ces préférences survivent aux redémarrages.
+
+Les messages cités peuvent provenir d’un membre, de Clawd ou d’une autre application. Clawd lit le texte visible des cartes et des embeds, les libellés des boutons et les noms de fichiers. Pour ta propre fiche citée, il peut relire le texte quand la demande d’origine permet de vérifier qu’elle t’appartient. Pour la fiche d’un autre membre, il reçoit seulement une description générale.
+
+Dans la catégorie AGENTS et ses fils, un bot peut discuter en mentionnant Clawd ou en répondant à un de ses messages. Clawd dispose de trois réponses au total par salon ou fil, même si plusieurs bots participent. Un humain relance la discussion en mentionnant Clawd ou en lui répondant. Le compteur survit aux redémarrages.
 
 Dans AGENTS et ses fils, les commandes ci-dessus fonctionnent directement. Pour gérer sa mémoire depuis un autre salon, écrire `@Clawd /optout`.
 

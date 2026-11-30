@@ -17,6 +17,7 @@ export interface AnswerInput {
   canReadHistory: boolean;
   history?: HistoryRequest;
   owner?: boolean;
+  automated?: boolean;
   isPaused?: () => Promise<boolean>;
 }
 
@@ -35,7 +36,7 @@ export async function answerQuestion(input: AnswerInput): Promise<string> {
   const social = /^(?:yo|salut|coucou|cc|wesh|bonjour|bonsoir|ça va(?: bg)?|merci|t['’]es qui|qui es[- ]tu)[\s.!?]*$/iu.test(question);
   const vector = social ? null : await embed(question).then(v => JSON.stringify(v)).catch(() => null);
   const [profile, recent, knowledge, summaries] = await Promise.all([
-    memberProfile(guildId, userId),
+    input.automated ? undefined : memberProfile(guildId, userId),
     live ? history?.messages ?? [] : canRead ? recentMessages(guildId, channelId, userId) : [],
     !social ? retrieveKnowledge(guildId, canRead ? channelId : null, question, vector) : [],
     !social && canRead ? retrieveSummaries(guildId, channelId, question, vector) : [],
@@ -44,7 +45,7 @@ export async function answerQuestion(input: AnswerInput): Promise<string> {
     interlocutor: privateContent(input.displayName) ? 'membre' : input.displayName,
     recent: entries.filter(m => !privateContent(m.content) && !privateContent(m.author_name)),
     knowledge: knowledge.filter(k => !privateContent(k.chunk) && !privateContent(k.source)),
-    summaries: summaries.filter(s => !privateContent(s)), question, profile, owner: input.owner,
+    summaries: summaries.filter(s => !privateContent(s)), question, profile, owner: input.owner, automated: input.automated,
   });
   const modified = 'La mémoire du serveur a changé pendant la recherche. Relance ta question.';
   const checkAccess = async () => {

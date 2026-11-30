@@ -5,7 +5,8 @@ import { conversationReply, type HistoryLimit } from '../core/conversation.js';
 import { privateContent } from '../core/privacy.js';
 import { isKnownOwner } from '../discord/commandSync.js';
 import { isSilenced, processSilence, silenceInstruction } from '../discord/silence.js';
-import { isProfileExchange, manageProfile, memberProfile, profileCommand } from '../core/memberProfile.js';
+import { manageProfile, memberProfile, profileCommand } from '../core/memberProfile.js';
+import { fetchHistory, historyText } from '../discord/messageText.js';
 import { startTyping } from '../discord/typing.js';
 
 const inProgress = new Map<string, Promise<void>>();
@@ -14,16 +15,20 @@ const textMessage = (m: Message) => m.type === MessageType.Default || m.type ===
 async function readDirectHistory(message: Message, channel: DMChannel | PartialDMChannel, botId: string, limit: HistoryLimit) {
   const anchor = message.type === MessageType.Reply && message.reference?.channelId === channel.id
     ? message.reference.messageId : undefined;
-  const history = await channel.messages.fetch({ ...(anchor ? { around: anchor } : { before: message.id }), limit, cache: false }).catch(() => null);
+  const history = await fetchHistory(channel, message.id, anchor, limit);
   const eligible = [...(history?.values() ?? [])]
-    .filter(m => m.channelId === channel.id && !m.guildId && !m.webhookId && textMessage(m) && m.content.trim() && !privateContent(m.content) &&
-      !isProfileExchange(m.content, m.author.id === botId, botId) && (m.author.id === message.author.id || m.author.id === botId) && BigInt(m.id) < BigInt(message.id))
-    .sort((a, b) => BigInt(a.id) < BigInt(b.id) ? -1 : 1)
-    .slice(-limit);
+    .filter(m => m.channelId === channel.id && !m.guildId && !m.webhookId &&
+      (m.author.id === message.author.id || m.author.id === botId) && BigInt(m.id) < BigInt(message.id))
+    .map(m => ({ id: m.id, author: m.author, content: historyText(m, botId, anchor, true) }))
+    .filter(m => m.content && !privateContent(m.content))
+    .sort((a, b) => BigInt(a.id) < BigInt(b.id) ? -1 : 1);
   const target = eligible.find(m => m.id === anchor);
   if (anchor && !target) return { stop: 'Je ne peux pas relire le message auquel tu réponds. Tu peux en citer le passage ici ?' } as const;
-  const recent: ChatMessage[] = eligible.map(m => ({ role: m.author.id === botId ? 'assistant' : 'user', content: m.content.slice(0, 800) }));
-  const targetIndex = target ? eligible.indexOf(target) + 1 : undefined;
+  const lastStart = Math.max(0, eligible.length - limit);
+  const start = target ? Math.max(0, Math.min(eligible.indexOf(target) - Math.floor(limit / 2), lastStart)) : lastStart;
+  const window = eligible.slice(start, start + limit);
+  const recent: ChatMessage[] = window.map(m => ({ role: m.author.id === botId ? 'assistant' : 'user', content: m.content.slice(0, 800) }));
+  const targetIndex = target ? window.indexOf(target) + 1 : undefined;
   return { recent, targetIndex, more: (history?.size ?? 0) >= limit && limit < 50 } as const;
 }
 

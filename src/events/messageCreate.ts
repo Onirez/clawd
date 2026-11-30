@@ -10,6 +10,8 @@ import { manageProfile, profileCommand } from '../core/memberProfile.js';
 import { startTyping } from '../discord/typing.js';
 import { isKnownOwner } from '../discord/commandSync.js';
 import { isSilenced, processSilence, silenceInstruction } from '../discord/silence.js';
+import { reserveBotReply, renewBotReplies } from '../discord/botDialogue.js';
+import { messageText } from '../discord/messageText.js';
 import { BOT_NAME } from '../discord/identity.js';
 
 // Anti-spam : limite les réponses par utilisateur
@@ -20,7 +22,7 @@ export async function onMessageCreate(message: Message): Promise<void> {
   let solicited = false;
   let stopTyping: (() => void) | undefined;
   try {
-    if (message.author.bot || message.webhookId || message.system) return;
+    if (message.webhookId || message.system || message.author.id === message.client.user?.id) return;
     if (!message.inGuild()) {
       await onDirectMessage(message);
       return;
@@ -30,6 +32,9 @@ export async function onMessageCreate(message: Message): Promise<void> {
     const me = message.client.user?.id;
     if (!me) return;
 
+    const automated = message.author.bot === true;
+    const agents = inAgents(message.channel);
+    if (automated && !agents) return;
     const mentioned = message.mentions.users.has(me) && mentionsBot(message.content, me);
     const repliedInChannel = message.type === MessageType.Reply && message.reference?.channelId === message.channelId;
     const repliedUser = message.mentions.repliedUser;
@@ -38,16 +43,19 @@ export async function onMessageCreate(message: Message): Promise<void> {
 
     const mentionToken = new RegExp(`<@!?${me}>`, 'g');
     const requestText = message.content.replace(mentionToken, '').trim();
-    const question = message.content.replace(new RegExp(`^\\s*<@!?${me}>[\\s,:]*`), '').replace(mentionToken, BOT_NAME).trim();
+    const input = automated ? messageText(message) : message.content;
+    const question = input.replace(new RegExp(`^\\s*<@!?${me}>[\\s,:]*`), '').replace(mentionToken, BOT_NAME).trim();
     const action = requestedAction(requestText);
-    if (!mentioned && !inAnswerChannel && !action && repliedInChannel && !repliedUser && inAgents(message.channel)) {
+    if (!mentioned && (automated || (!inAnswerChannel && !action)) && repliedInChannel && !repliedUser && agents) {
       const mask = historyPermissions(message.channel);
       if (message.member?.permissionsIn(message.channel).has(mask) && message.guild.members.me?.permissionsIn(message.channel).has(mask)) {
         const ref = await message.fetchReference().catch(() => null);
         repliedToMe = ref?.channelId === message.channelId && ref.author.id === me;
       }
     }
-    if (!mentioned && !(inAgents(message.channel) && (repliedToMe || inAnswerChannel || action))) return;
+    const addressed = mentioned || repliedToMe;
+    if (automated && (!addressed || !question || action || requestText === '/optout' || profileCommand(question) || silenceInstruction(requestText))) return;
+    if (!mentioned && !(agents && (repliedToMe || inAnswerChannel || action))) return;
     if (requestText === '/optout') {
       stopTyping = startTyping(message.channel);
       const stopped = await toggleOptOut(message.guildId, message.author.id);
@@ -57,6 +65,11 @@ export async function onMessageCreate(message: Message): Promise<void> {
 
     if (await isOptedOut(message.guildId, message.author.id)) return;
     if (await processSilence(message, silenceInstruction(requestText))) return;
+    if (automated) {
+      if (!await reserveBotReply(message.channelId, message.id)) return;
+    } else if (agents && addressed) {
+      await renewBotReplies(message.channelId, message.id);
+    }
     solicited = true;
     if (action) {
       stopTyping = startTyping(message.channel);
@@ -72,22 +85,24 @@ export async function onMessageCreate(message: Message): Promise<void> {
       }
       return;
     }
-    await rememberMessage({
-      guildId: message.guildId,
-      channelId: message.channelId,
-      messageId: message.id,
-      authorId: message.author.id,
-      authorName: message.author.displayName,
-      content: message.content,
-      replyTo: message.reference?.messageId ?? null,
-    }).catch(() => console.warn('Enregistrement du message indisponible.'));
+    if (!automated) {
+      await rememberMessage({
+        guildId: message.guildId,
+        channelId: message.channelId,
+        messageId: message.id,
+        authorId: message.author.id,
+        authorName: message.author.displayName,
+        content: message.content,
+        replyTo: message.reference?.messageId ?? null,
+      }).catch(() => console.warn('Enregistrement du message indisponible.'));
 
-    // ─── 3. Anti-spam ──────────────────────────────────────
-    const key = `${message.guildId}:${message.author.id}`;
-    const last = cooldown.get(key) ?? 0;
-    if (Date.now() - last < COOLDOWN_MS) return;
-    cooldown.set(key, Date.now());
-    setTimeout(() => cooldown.delete(key), COOLDOWN_MS).unref();
+      // ─── 3. Anti-spam ──────────────────────────────────────
+      const key = `${message.guildId}:${message.author.id}`;
+      const last = cooldown.get(key) ?? 0;
+      if (Date.now() - last < COOLDOWN_MS) return;
+      cooldown.set(key, Date.now());
+      setTimeout(() => cooldown.delete(key), COOLDOWN_MS).unref();
+    }
     stopTyping = startTyping(message.channel);
 
     // ─── 4. Nettoyage de la question ───────────────────────
@@ -106,13 +121,14 @@ export async function onMessageCreate(message: Message): Promise<void> {
       userId: message.author.id,
       displayName: message.author.displayName,
       isPaused: () => isSilenced(message),
-      owner: isKnownOwner(message.client, message.author.id),
+      owner: !automated && isKnownOwner(message.client, message.author.id),
+      automated,
       question,
       canReadHistory: message.member?.permissionsIn(message.channel).has(required) ?? false,
       history: {
         channel: message.channel, before: message.id,
         botId: me,
-        anchor: config.contextGuilds.includes(message.guildId) && repliedInChannel && (!repliedUser?.bot || repliedToMe)
+        anchor: config.contextGuilds.includes(message.guildId) && repliedInChannel
           ? message.reference?.messageId : undefined,
         canStillRead: () => !!message.member?.permissionsIn(message.channel).has(required) &&
           !!message.guild?.members.me?.permissionsIn(message.channel).has(required),
@@ -127,7 +143,7 @@ export async function onMessageCreate(message: Message): Promise<void> {
     });
   } catch (e) {
     console.error('Traitement du message indisponible.', e instanceof Error ? e.name : 'Erreur');
-    if (!solicited || !message.guildId || await isSilenced(message).catch(() => true) ||
+    if (message.author.bot || !solicited || !message.guildId || await isSilenced(message).catch(() => true) ||
         await isOptedOut(message.guildId, message.author.id).catch(() => true)) return;
     await message
       .reply("Désolé, je n'ai pas pu répondre — réessaie dans un instant.")

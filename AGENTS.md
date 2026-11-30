@@ -15,6 +15,8 @@ The operator explicitly allows direct conversation replies and displaying the co
 
 Show Discord’s typing indicator in the originating channel or DM while preparing an authorized conversational reply.
 
+In AGENTS and its threads, other bot accounts may address Clawd by explicit mention or by replying to Clawd. Limit automated conversations to three replies per channel or thread across all bots until a human addresses Clawd there. Only human users can request server actions.
+
 ## Publication du projet Clawd
 
 Le dépôt de référence de ce dossier est `https://github.com/Onirez/clawd.git`, branche `main`. Après chaque modification terminée de Clawd, exécuter les tests pertinents, vérifier les fichiers à publier et créer un commit pour les changements de la tâche. Pousser ce commit sur `origin/main` puis vérifier sur le serveur que la branche contient le commit. Intégrer les mises à jour distantes en préservant leur historique. Garder les secrets, les données des membres et les autres projets locaux hors du dépôt. Si GitHub refuse l’écriture, conserver le commit local et signaler le blocage.

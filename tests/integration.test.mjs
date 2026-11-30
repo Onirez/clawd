@@ -245,7 +245,7 @@ test('Intégration locale du bot', async t => {
       assert.equal(calls.length, attempts);
       await answer({ botCanRead: false });
       assert.deepEqual(excerpts(), []);
-      assert.equal(reads.length, 4);
+      assert.equal(reads.length, 5);
       messages.find(m => m.id === anchor).mentions = {repliedUser: {id:'exclu'}};
       assert.match(await answer({anchor}), /autre message/);
       delete messages.find(m => m.id === anchor).mentions;
@@ -261,11 +261,11 @@ test('Intégration locale du bot', async t => {
         content: '<@42> Quel jour ?', reply: async payload => sent.push(payload),
       };
       await onMessageCreate(reply);
-      assert.equal(reads.length, 5);
+      assert.equal(reads.length, 6);
       mentioned = true;
       await onMessageCreate(reply);
       assert.match(sent.at(-1).content, /guide/);
-      assert.equal(reads.length, 6);
+      assert.equal(reads.length, 7);
       assert.equal(reads.at(-1).around, anchor);
       assert.ok(excerpts().some(m => m.cible));
       const { rows } = await pool.query('SELECT message_id FROM messages WHERE guild_id=$1', [contextGuild]);
@@ -588,7 +588,8 @@ test('Intégration locale du bot', async t => {
       assert.equal(sent.length, 1);
       assert.deepEqual(reads, [{around: anchor, limit: 10, cache: false}]);
       const history = JSON.parse(calls.at(-1).body.messages.at(-1).content).messages_du_salon;
-      assert.deepEqual(history, [{author_name:'Clawd', content: own.content, de_clawd: true, cible:true}]);
+      assert.deepEqual(history, [{author_name:'Clawd', content: own.content, de_clawd: true, cible:true},
+        {author_name:'Autre', content: other.content, auteur_bot:true}]);
       await memory.toggleOptOut(contextGuild, 'ancien-membre');
       const attempts = calls.length;
       await onMessageCreate({...message, id:'802', author:{id:'nouveau',displayName:'Léa'}});
@@ -847,6 +848,98 @@ test('Intégration locale du bot', async t => {
       await pool.query("UPDATE member_profiles SET updated_at=now()-interval '181 days' WHERE scope_id=$1 AND user_id=$2",[guild,sender]);
       await runRetention();
       assert.equal(await memberProfile(guild,sender),undefined);
+    });
+
+    await t.test('Répondre à sa fiche fonctionne en salon et en MP, y compris pour le message de la capture', async () => {
+      const allowed = { permissionsIn: () => ({has:()=>true}) };
+      for (const dm of [false,true]) {
+        const room = dm ? 'mp-fiche-citee' : 'salon-fiche-citee', guildId = dm ? null : contextGuild;
+        const actor = {id:'auteur-fiche-citee',displayName:'Alex'}, bot = {id:'42',bot:true,displayName:'Clawd'};
+        const base = {channelId:room,guildId,flags:{has:()=>false},createdTimestamp:Date.now()+1,type:0};
+        const request = {...base,id:'1200',author:actor,content:'<@42> montre-moi ma fiche'};
+        const card = {...base,id:'1201',author:bot,type:19,reference:{channelId:room,messageId:request.id},
+          content:'Ta fiche par défaut sur ce serveur • Nox\nTon habituel · réponses selon la question.'};
+        const page=new Map([[request.id,request],[card.id,card]]);
+        const channel={id:room,guildId,type:dm?1:0,parentId:category,isThread:()=>false,sendTyping:async()=>{},messages:{fetch:async()=>page}};
+        const replies=[];
+        const msg={id:'1202',type:19,author:actor,content:'tg en vrai', guildId,channelId:room,channel,
+          inGuild:()=>!dm,client:{user:bot},member:allowed,guild:{members:{me:allowed}},reference:{channelId:room,messageId:card.id},
+          mentions:{users:{has:()=>false},repliedUser:bot},reply:async p=>replies.push(p.content)};
+        scriptedReplies.push('OK.');
+        await onMessageCreate(msg);
+        assert.deepEqual(replies,['OK.']);
+        const messages=calls.at(-1).body.messages;
+        const data=JSON.parse(messages.at(-1).content);
+        if (dm) {
+          assert.equal(messages[data.numero_du_message_cite].content,card.content);
+        } else {
+          assert.equal(data.messages_du_salon.find(m=>m.cible).content,card.content);
+          const other={id:'autre-fiche-citee',displayName:'Alex'};
+          await onMessageCreate({...msg,id:'1203',author:other,content:'Que veut dire cette fiche ?'});
+          const excerpts=JSON.parse(calls.at(-1).body.messages.at(-1).content).messages_du_salon;
+          assert.match(excerpts.find(m=>m.cible).content,/fiche de conversation/);
+          assert.ok(!JSON.stringify(excerpts).includes('Nox'));
+        }
+      }
+    });
+
+    await t.test('Une mention humaine peut viser la carte d’un autre bot, même absente de la page autour', async () => {
+      const room='salon-embed-cite', reads=[], sent=[];
+      const app={id:'123',displayName:'Tournois',bot:true};
+      const target={id:'1500',guildId:contextGuild,channelId:room,type:0,author:app,flags:{has:()=>false},content:'',
+        embeds:[{title:'Finale',fields:[{name:'Horaire',value:'18 h'}]}],components:[{components:[{label:'Participer',customId:'interne-invisible'}]}],
+        attachments:new Map([['f',{name:'calendrier.png'}]])};
+      const channel={id:room,guildId:contextGuild,parentId:'autre',isThread:()=>false,sendTyping:async()=>{},messages:{fetch:async options=>{
+        reads.push(options);
+        return options.message ? target : new Map();
+      }}};
+      const perms={permissionsIn:()=>({has:()=>true})};
+      await onMessageCreate({id:'1501',type:19,guildId:contextGuild,channelId:room,channel,inGuild:()=>true,member:perms,guild:{members:{me:perms}},
+        author:{id:'lecteur-tournoi',displayName:'Lou'},client:{user:{id:'42'}},mentions:{users:{has:()=>true},repliedUser:app},
+        reference:{messageId:target.id,channelId:room},content:'<@42> À quelle heure ?',reply:async p=>sent.push(p.content)});
+      assert.equal(sent.length,1);
+      assert.deepEqual(reads,[{around:'1500',limit:10,cache:false},{message:'1500',force:true,cache:false}]);
+      const [entry]=JSON.parse(calls.at(-1).body.messages.at(-1).content).messages_du_salon;
+      assert.deepEqual([entry.author_name,entry.auteur_bot,entry.cible],['Tournois',true,true]);
+      assert.match(entry.content,/Finale[\s\S]*18 h[\s\S]*Participer[\s\S]*calendrier.png/);
+      assert.ok(!entry.content.includes('interne-invisible'));
+    });
+
+    await t.test('AGENTS limite les répliques automatiques par conversation et seul un humain peut les relancer', async () => {
+      const room='salon-bots', sent=[];
+      const make=(id,who,content='<@42> salut',extra={})=>({id:String(id),type:0,guildId:guild,channelId:room,inGuild:()=>true,
+        channel:{id:room,parentId:category,isThread:()=>false,sendTyping:async()=>{}},client:{user:{id:'42'}},
+        author:{id:who,bot:true,displayName:'Automate'},mentions:{users:{has:()=>true}},content,reply:async p=>sent.push(p.content),...extra});
+      const send=(...args)=>onMessageCreate(make(...args));
+      const start=calls.length;
+      for(const text of ['<@42> épingle','<@42> /optout','<@42> fais ma fiche','<@42> synchronise les commandes','<@42> tais-toi dans ce salon','salut']) {
+        await send(1900,'501',text);
+      }
+      await send(1901,'42');
+      await send(1902,'501','<@42> salut',{webhookId:'webhook'});
+      assert.equal(calls.length,start);
+      await send(2000,'501');
+      assert.match(calls.at(-1).body.messages[0].content,/interlocuteur est un autre bot/);
+      await send(2000,'501');
+      assert.equal(sent.length,1);
+      await send(2001,'502','salut',{type:19,reference:{channelId:room,messageId:'1999'},mentions:{users:{has:()=>false},repliedUser:{id:'42',bot:true}}});
+      await Promise.all([send(2002,'503'),send(2003,'504')]);
+      const spent=calls.length;
+      assert.equal(sent.length,3);
+      await send(2004,'505');
+      await send(2005,'humain','discussion ailleurs',{author:{id:'humain',displayName:'Lou'}});
+      await send(2006,'501');
+      assert.equal(calls.length,spent);
+      // Le compteur est en base et une ancienne relance livrée en retard ne le libère pas.
+      const turns=async()=>Number((await pool.query('SELECT replies FROM bot_dialogues WHERE channel_id=$1',[room])).rows[0].replies);
+      assert.equal(await turns(),3);
+      await send(1990,'x','<@42> montre-moi ma fiche',{author:{id:'humain',displayName:'Lou'}});
+      assert.equal(await turns(),3);
+      await send(2007,'x','<@42> montre-moi ma fiche',{author:{id:'humain',displayName:'Lou'}});
+      assert.equal(await turns(),0);
+      await send(2008,'501');
+      assert.equal(await turns(),1);
+      assert.equal((await pool.query('SELECT 1 FROM messages WHERE channel_id=$1',[room])).rowCount,0);
     });
 
     await t.test('La purge efface les messages et les compteurs expirés', async () => {

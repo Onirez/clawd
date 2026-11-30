@@ -15,6 +15,8 @@
 
 La suite vérifie aussi la reconnaissance d’un auteur après un changement de pseudo, les homonymes et les fiches de conversation. Les tests de fiche couvrent la création, la modification par le membre, l’usage des préférences dans la réponse, la séparation entre serveur et MP et l’effacement.
 
+Le scénario de la fiche citée est rejoué en salon et en MP. La suite vérifie aussi la lecture d’une carte publiée par un autre bot, la récupération du message cité par son identifiant et la limite de trois réponses partagée entre plusieurs bots, y compris en cas de messages concurrents. Une relance humaine autorisée rétablit le quota.
+
 ## Essais avec le modèle en service
 
 Cinq conversations fictives ont utilisé la configuration OpenRouter de Clawd sur Railway. Les appels de vérification n’ont publié aucun message sur Discord.
