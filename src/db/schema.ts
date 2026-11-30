@@ -109,4 +109,13 @@ CREATE TABLE IF NOT EXISTS conversation_silences (
   guild_id TEXT,
   PRIMARY KEY (channel_id, subject_id)
 );
+CREATE TABLE IF NOT EXISTS member_profiles (
+  scope_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  nickname TEXT CHECK (char_length(nickname) BETWEEN 1 AND 32),
+  length TEXT CHECK (length IN ('courte', 'détaillée')),
+  tone TEXT CHECK (tone IN ('détendu', 'direct', 'calme')),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (scope_id, user_id)
+);
 `;

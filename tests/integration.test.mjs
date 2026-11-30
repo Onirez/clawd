@@ -763,6 +763,92 @@ test('Intégration locale du bot', async t => {
       assert.equal(calls.length,before);
     });
 
+    await t.test('Le contexte distingue les homonymes et reconnaît un auteur qui a changé de pseudo', async () => {
+      const speaker = 'membre-a-identifier', other = 'autre-compte-homonyme', room = 'homonymes';
+      const lines = [
+        { id: '9101', author: { id: speaker, displayName: 'Ancien pseudo' }, content: 'Je joue aux échecs.' },
+        { id: '9102', author: { id: other, displayName: 'Alex' }, content: 'Je fais du judo.' },
+        { id: '9103', author: { id: speaker, displayName: 'Alex' }, content: 'Je joue aussi aux dames.' },
+      ];
+      const records = lines.map(m=>({...m, guildId:contextGuild, channelId:room, type:0, flags:{ has:()=>false }}));
+      const channel = {id:room, guildId:contextGuild, messages:{ fetch:async()=>new Map(records.map(m=>[m.id,m])) }};
+      const ask = {guildId:contextGuild, channelId:room, userId:speaker, displayName:'Alex', question:'Et moi ?', canReadHistory:true};
+      const assertAttribution = () => {
+        const payload = JSON.parse(calls.at(-1).body.messages.at(-1).content);
+        assert.equal(payload.interlocuteur, 'Alex');
+        assert.deepEqual(payload.messages_du_salon.filter(m=>m.de_interlocuteur).map(m=>m.content), [lines[0].content,lines[2].content]);
+        assert.ok(!JSON.stringify(payload).includes(speaker) && !JSON.stringify(payload).includes(other));
+      };
+      await answerQuestion({...ask,history:{channel,before:'9200',botCanRead:true}});
+      assertAttribution();
+      for (const line of lines) await memory.rememberMessage({ guildId:guild, channelId:room, messageId:line.id,
+        authorId:line.author.id, authorName:line.author.displayName, content:line.content });
+      await answerQuestion({...ask,guildId:guild});
+      assertAttribution();
+    });
+
+    await t.test('Clawd crée, corrige et efface la fiche du véritable interlocuteur', async () => {
+      const { memberProfile, profileCommand, isProfileExchange } = await import('../dist/core/memberProfile.js');
+      const room='profil-salon', user='membre-fiche', other='membre-homonyme', sent=[];
+      let id=0;
+      const send = (content, who=user) => onMessageCreate({ id:'fiche-'+ ++id, type:0, guildId:guild, channelId:room, inGuild:()=>true,
+        channel:{id:room,sendTyping:async()=>{}}, author:{id:who,displayName:'Alex'}, content:'<@42> '+content, client:{user:{id:'42'}},
+        mentions:{users:{has:()=>true}}, reply:async p=>sent.push(p.content) });
+      const attempts=calls.length;
+      await send('fais ma fiche');
+      assert.match(sent.at(-1), /sur ce serveur • Alex/);
+      assert.deepEqual(await memberProfile(guild,user),{nickname:null,length:null,tone:null});
+      await send('Appelle-moi Nox et réponds-moi plus court stp');
+      await Promise.all([send('sois plus calme'),send('réponds-moi en détail')]);
+      assert.deepEqual(await memberProfile(guild,user),{nickname:'Nox',length:'détaillée',tone:'calme'});
+      await send('montre-moi ma fiche', other);
+      assert.match(sent.at(-1), /fiche par défaut sur ce serveur • Alex/);
+      assert.equal(await memberProfile(guild,other),undefined);
+      await send('appelle-moi <@123>');
+      assert.equal((await memberProfile(guild,user)).nickname,'Nox');
+      assert.equal(calls.length,attempts);
+      assert.equal((await pool.query('SELECT 1 FROM messages WHERE channel_id=$1',[room])).rowCount,0);
+      assert.equal(profileCommand('Alex a dit « appelle-moi Nox »'),undefined);
+      assert.ok(isProfileExchange('<@!42> appelle-moi Nox',false,'42'));
+      assert.ok(isProfileExchange('Ta fiche sur ce serveur • Nox',true,'42'));
+      await send('Salut');
+      const current=JSON.parse(calls.at(-1).body.messages.at(-1).content);
+      assert.deepEqual(current.fiche_interlocuteur,{nickname:'Nox',length:'détaillée',tone:'calme'});
+      await send('Salut',other);
+      assert.equal(JSON.parse(calls.at(-1).body.messages.at(-1).content).fiche_interlocuteur,undefined);
+      await send('oublie mon surnom');
+      assert.deepEqual(await memberProfile(guild,user),{nickname:null,length:'détaillée',tone:'calme'});
+      await send('supprime ma fiche');
+      assert.equal(await memberProfile(guild,user),undefined);
+      await send('appelle-moi Jo');
+      await memory.toggleOptOut(guild,user);
+      await send('appelle-moi Nox');
+      assert.equal(await memberProfile(guild,user),undefined);
+    });
+
+    await t.test('En MP la fiche reste indépendante du serveur et les ordres cités ne changent aucun réglage', async () => {
+      const { memberProfile, manageProfile, profileCommand }=await import('../dist/core/memberProfile.js');
+      const sender='auteur-distinct', room='fiche-privee', sent=[];
+      const chat={id:room,type:1,sendTyping:async()=>{},messages:{fetch:async()=>new Map()}};
+      const dm=content=>onMessageCreate({id:'900',type:0,content,channelId:room,channel:chat,guildId:null,inGuild:()=>false,
+        author:{id:sender,displayName:'Alex'},client:{user:{id:'42'}},reply:async p=>sent.push(p.content)});
+      await manageProfile(profileCommand('appelle-moi Orion'),guild,sender,'Alex');
+      await dm('montre-moi ma fiche');
+      assert.match(sent.at(-1),/fiche par défaut dans ce MP • Alex/);
+      await dm('appelle-moi Pixel et parle-moi comme à un pote');
+      assert.deepEqual(await memberProfile(null,sender),{nickname:'Pixel',length:null,tone:'détendu'});
+      assert.equal((await memberProfile(guild,sender)).nickname,'Orion');
+      await dm('On m’a dit « appelle-moi Toto ».');
+      assert.equal(JSON.parse(calls.at(-1).body.messages.at(-1).content).fiche_interlocuteur.nickname,'Pixel');
+      await dm('efface ma fiche');
+      assert.equal(await memberProfile(null,sender),undefined);
+      assert.equal((await memberProfile(guild,sender)).nickname,'Orion');
+      assert.equal((await pool.query('SELECT 1 FROM messages WHERE channel_id=$1',[room])).rowCount,0);
+      await pool.query("UPDATE member_profiles SET updated_at=now()-interval '181 days' WHERE scope_id=$1 AND user_id=$2",[guild,sender]);
+      await runRetention();
+      assert.equal(await memberProfile(guild,sender),undefined);
+    });
+
     await t.test('La purge efface les messages et les compteurs expirés', async () => {
       await memory.rememberMessage({ guildId: guild, channelId: channel, messageId: 'ancien',
         authorId: member, authorName: 'Membre', content: doc });

@@ -5,6 +5,7 @@ import { conversationReply, type HistoryLimit } from '../core/conversation.js';
 import { privateContent } from '../core/privacy.js';
 import { isKnownOwner } from '../discord/commandSync.js';
 import { isSilenced, processSilence, silenceInstruction } from '../discord/silence.js';
+import { isProfileExchange, manageProfile, memberProfile, profileCommand } from '../core/memberProfile.js';
 import { startTyping } from '../discord/typing.js';
 
 const inProgress = new Map<string, Promise<void>>();
@@ -16,7 +17,7 @@ async function readDirectHistory(message: Message, channel: DMChannel | PartialD
   const history = await channel.messages.fetch({ ...(anchor ? { around: anchor } : { before: message.id }), limit, cache: false }).catch(() => null);
   const eligible = [...(history?.values() ?? [])]
     .filter(m => m.channelId === channel.id && !m.guildId && !m.webhookId && textMessage(m) && m.content.trim() && !privateContent(m.content) &&
-      (m.author.id === message.author.id || m.author.id === botId) && BigInt(m.id) < BigInt(message.id))
+      !isProfileExchange(m.content, m.author.id === botId, botId) && (m.author.id === message.author.id || m.author.id === botId) && BigInt(m.id) < BigInt(message.id))
     .sort((a, b) => BigInt(a.id) < BigInt(b.id) ? -1 : 1)
     .slice(-limit);
   const target = eligible.find(m => m.id === anchor);
@@ -29,13 +30,17 @@ async function readDirectHistory(message: Message, channel: DMChannel | PartialD
 async function respond(message: Message, channel: DMChannel | PartialDMChannel, botId: string) {
   const question = message.content.trim();
   let answer = 'Tu peux me décrire ce que tu m’as envoyé ? Ici je peux lire le texte.';
-  if (privateContent(question)) {
+  const preferences = profileCommand(question);
+  if (preferences) {
+    answer = await manageProfile(preferences, null, message.author.id, message.author.displayName);
+  } else if (privateContent(question)) {
     answer = 'Masque les coordonnées ou le secret dans ton message et renvoie-moi le reste.';
   } else if (question) {
     try {
       const speaker = privateContent(message.author.displayName) ? 'membre' : message.author.displayName;
+      const profile = await memberProfile(null, message.author.id);
       const owner = isKnownOwner(message.client, message.author.id);
-      const promptFor = (recent: ChatMessage[], targetIndex?: number) => buildDirectPrompt(speaker, recent, question, owner, targetIndex);
+      const promptFor = (recent: ChatMessage[], targetIndex?: number) => buildDirectPrompt(speaker, recent, question, owner, targetIndex, profile);
       const first = await readDirectHistory(message, channel, botId, 10);
       if (first.stop !== undefined) answer = first.stop;
       else {

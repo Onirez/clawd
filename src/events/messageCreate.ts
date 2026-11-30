@@ -6,6 +6,7 @@ import { historyPermissions } from '../services/channelContext.js';
 import { inAgents, mentionsBot } from '../discord/scope.js';
 import { requestedAction, proposeAction } from '../discord/actionPlan.js';
 import { onDirectMessage } from './directMessage.js';
+import { manageProfile, profileCommand } from '../core/memberProfile.js';
 import { startTyping } from '../discord/typing.js';
 import { isKnownOwner } from '../discord/commandSync.js';
 import { isSilenced, processSilence, silenceInstruction } from '../discord/silence.js';
@@ -60,6 +61,15 @@ export async function onMessageCreate(message: Message): Promise<void> {
     if (action) {
       stopTyping = startTyping(message.channel);
       await proposeAction(message, action, mentioned);
+      return;
+    }
+    const preferences = profileCommand(question);
+    if (preferences) {
+      stopTyping = startTyping(message.channel);
+      const content = await manageProfile(preferences, message.guildId, message.author.id, message.author.displayName);
+      if (content && !await isSilenced(message) && !await isOptedOut(message.guildId, message.author.id)) {
+        await message.reply({ content, allowedMentions: { parse: [], repliedUser: false } });
+      }
       return;
     }
     await rememberMessage({

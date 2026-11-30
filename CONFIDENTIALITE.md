@@ -18,6 +18,8 @@ Ces traitements servent à répondre aux questions, retrouver les sources pertin
 
 Tu peux aussi faire une pause en écrivant « @Clawd tais-toi », puis reprendre avec « @Clawd tu peux reparler ». En MP, « tais-toi » et « tu peux reparler » suffisent. Neon garde ton identifiant et celui de la conversation pendant la pause. Le propriétaire de l’application peut mettre tout un salon en pause. Les filtres écartent des coordonnées et secrets reconnaissables avant envoi au modèle.
 
+Quand tu demandes à Clawd de créer ta fiche ou lui donnes directement un réglage, il peut garder dans Neon ton surnom choisi, le ton et la longueur de réponse souhaités. La fiche est associée à ton identifiant Discord et au serveur, ou à ton MP personnel. Le modèle reçoit les réglages de la personne à qui il répond. Le pseudo Discord courant sert de valeur par défaut. « Montre-moi ma fiche » affiche les réglages dans la conversation où tu écris. « Supprime ma fiche » les efface. Dans un serveur, la commande /optout les efface également.
+
 ## Qui reçoit les données
 
 Discord assure la réception des commandes et l’affichage des réponses. OpenRouter transmet les questions, le contexte nécessaire aux réponses et les extraits à résumer au fournisseur qui exécute le modèle DeepSeek Flash. Le fournisseur de vectorisation reçoit les textes à rechercher ou à indexer. Le personnel qui gère l’infrastructure peut accéder aux données nécessaires à l’exploitation.
@@ -32,6 +34,7 @@ Discord assure la réception des commandes et l’affichage des réponses. OpenR
 |---|---|
 | Messages adressés au bot dans un salon | 60 jours avant éligibilité à la purge |
 | Résumés thématiques et notes personnelles | 180 jours après création du résumé ou enregistrement de la note |
+| Fiche de conversation | Jusqu’à son effacement ou à la purge après 180 jours sans modification |
 | Compteurs de consommation | 90 jours |
 | Documentation importée et identifiants de ses contributeurs | Jusqu’au remplacement de la source, à la suppression des données associées ou à la fermeture du service |
 | Préférence d’opt-out | Jusqu’à sa désactivation ou à la fermeture du service |

@@ -1,6 +1,7 @@
 import { ChannelType, MessageFlags, MessageType, PermissionFlagsBits, type TextBasedChannel } from 'discord.js';
 import { pool } from '../db/pool.js';
 import { privateContent } from '../core/privacy.js';
+import { isProfileExchange } from '../core/memberProfile.js';
 import type { HistoryLimit } from '../core/conversation.js';
 
 export const historyPermissions = (channel: TextBasedChannel | null) => {
@@ -20,7 +21,7 @@ export interface HistoryRequest {
 
 const excerptLimit = 800;
 
-export async function readChannelContext(guildId: string, channelId: string, request: HistoryRequest, limit: HistoryLimit = 10) {
+export async function readChannelContext(guildId: string, channelId: string, speakerId: string, request: HistoryRequest, limit: HistoryLimit = 10) {
   const { channel, before, anchor } = request;
   if (!channel || !('guildId' in channel) || channel.guildId !== guildId || channel.id !== channelId) {
     return { error: 'Le salon de la question est inaccessible.' } as const;
@@ -32,6 +33,7 @@ export async function readChannelContext(guildId: string, channelId: string, req
     m.guildId === guildId && m.channelId === channelId && BigInt(m.id) < BigInt(before) &&
     (m.type === MessageType.Default || m.type === MessageType.Reply) && (!m.author.bot || m.author.id === request.botId) &&
     !m.webhookId && !m.flags.has(MessageFlags.Ephemeral) && m.content.trim() &&
+    !isProfileExchange(m.content, m.author.id === request.botId, request.botId) &&
     !privateContent(m.content) && !privateContent(m.author.displayName),
   ).sort((a, b) => BigInt(a.id) < BigInt(b.id) ? -1 : 1);
   // Une réponse Discord peut citer un membre exclu, même si son auteur participe.
@@ -54,6 +56,7 @@ export async function readChannelContext(guildId: string, channelId: string, req
   const offset = anchor ? Math.max(0, Math.min(centered, lastStart)) : lastStart;
   return { more: page.size >= limit && limit < 50, messages: usable.slice(offset, offset + limit).map(m => ({
     author_name: m.author.bot ? 'Clawd' : m.author.displayName, content: m.content.slice(0, excerptLimit),
+    ...(m.author.id === speakerId && { de_interlocuteur: true }),
     ...(m.author.bot && { de_clawd: true }), ...(m.id === anchor && { cible: true }),
   })) } as const;
 }

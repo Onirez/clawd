@@ -2,6 +2,7 @@ import { config } from '../config.js';
 import { conversationReply } from '../core/conversation.js';
 import { privateContent } from '../core/privacy.js';
 import { embed } from '../core/embed.js';
+import { memberProfile } from '../core/memberProfile.js';
 import { buildPrompt } from '../core/context.js';
 import { isOptedOut, memoryRevision, recentMessages } from '../core/memory.js';
 import { retrieveKnowledge, retrieveSummaries } from '../rag/retrieve.js';
@@ -29,12 +30,13 @@ export async function answerQuestion(input: AnswerInput): Promise<string> {
   const canRead = input.canReadHistory && (!live || request?.botCanRead === true);
   if (request?.anchor && !live) return 'La lecture d’un ancien échange est désactivée sur ce serveur.';
   if (request?.anchor && !canRead) return 'Pour lire ce message, toi et le bot devez pouvoir consulter l’historique de ce salon.';
-  const history = live && canRead && request ? await readChannelContext(guildId, channelId, request) : undefined;
+  const history = live && canRead && request ? await readChannelContext(guildId, channelId, userId, request) : undefined;
   if (history?.error) return history.error;
   const social = /^(?:yo|salut|coucou|cc|wesh|bonjour|bonsoir|ça va(?: bg)?|merci|t['’]es qui|qui es[- ]tu)[\s.!?]*$/iu.test(question);
   const vector = social ? null : await embed(question).then(v => JSON.stringify(v)).catch(() => null);
-  const [recent, knowledge, summaries] = await Promise.all([
-    live ? history?.messages ?? [] : canRead ? recentMessages(channelId) : [],
+  const [profile, recent, knowledge, summaries] = await Promise.all([
+    memberProfile(guildId, userId),
+    live ? history?.messages ?? [] : canRead ? recentMessages(guildId, channelId, userId) : [],
     !social ? retrieveKnowledge(guildId, canRead ? channelId : null, question, vector) : [],
     !social && canRead ? retrieveSummaries(guildId, channelId, question, vector) : [],
   ]);
@@ -42,7 +44,7 @@ export async function answerQuestion(input: AnswerInput): Promise<string> {
     interlocutor: privateContent(input.displayName) ? 'membre' : input.displayName,
     recent: entries.filter(m => !privateContent(m.content) && !privateContent(m.author_name)),
     knowledge: knowledge.filter(k => !privateContent(k.chunk) && !privateContent(k.source)),
-    summaries: summaries.filter(s => !privateContent(s)), question, owner: input.owner,
+    summaries: summaries.filter(s => !privateContent(s)), question, profile, owner: input.owner,
   });
   const modified = 'La mémoire du serveur a changé pendant la recherche. Relance ta question.';
   const checkAccess = async () => {
@@ -56,12 +58,17 @@ export async function answerQuestion(input: AnswerInput): Promise<string> {
       const invalid = await checkAccess();
       if (invalid) return { stop: invalid };
       if (await input.isPaused?.()) return { stop: '' };
-      const expanded = await readChannelContext(guildId, channelId, request, limit);
+      const expanded = await readChannelContext(guildId, channelId, userId, request, limit);
       if (expanded.error !== undefined) return { stop: expanded.error };
       if (await input.isPaused?.()) return { stop: '' };
       const changed = await checkAccess();
       return changed ? { stop: changed } : { messages: promptFor(expanded.messages), more: expanded.more };
     }
     : undefined);
-  return (await checkAccess()) ?? text;
+  const changed = await checkAccess();
+  if (changed) return changed;
+  if (profile && JSON.stringify(await memberProfile(guildId, userId)) !== JSON.stringify(profile)) {
+    return 'Ta fiche vient de changer. Redemande-moi avec tes nouvelles préférences.';
+  }
+  return text;
 }

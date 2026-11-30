@@ -27,7 +27,7 @@ Le test local fonctionne sans compte. Il utilise PostgreSQL embarqué avec pgvec
 
 ### Installation Railway de ce projet
 
-Le code de `bot-discord` est déployé sous forme de Railway Function dans l’environnement **production**. Le service se connecte à Discord par WebSocket. La base Neon de Francfort est reliée par `DATABASE_URL` et contient les huit tables du bot ainsi que pgvector. [Projet Railway](https://railway.com/project/41b28237-8ee8-41a9-9411-191cdfee7ef0) · [Projet Neon](https://console.neon.tech/app/projects/jolly-resonance-41654023)
+Le code de `bot-discord` est déployé sous forme de Railway Function dans l’environnement **production**. Le service se connecte à Discord par WebSocket. La base Neon de Francfort est reliée par `DATABASE_URL` et contient les neuf tables du bot ainsi que pgvector. [Projet Railway](https://railway.com/project/41b28237-8ee8-41a9-9411-191cdfee7ef0) · [Projet Neon](https://console.neon.tech/app/projects/jolly-resonance-41654023)
 
 Pour activer le bot, compléter `DISCORD_TOKEN`, `DISCORD_CLIENT_ID` et `OPENROUTER_API_KEY` dans **Variables**, puis appliquer le déploiement. Les deux modèles et leur adresse API sont déjà configurés. Les journaux indiquent les noms des champs encore vides au démarrage et la connexion à Discord une fois établie. [Variables du bot](https://railway.com/project/41b28237-8ee8-41a9-9411-191cdfee7ef0/service/b12429ba-a98d-4a05-b490-52efe8293c90/variables?environmentId=136c214e-ef4b-4d4d-b833-79d9a1ed682c)
 
@@ -81,6 +81,12 @@ Pour sauvegarder la base sur la VM, exécuter `docker compose exec -T postgres p
 3. Pour un essai local avec ces services, renseigner `.env`, lancer `npm run doctor`, puis `npm run dev`. Arrêter cette instance avant de lancer le même bot sur Railway.
 4. Placer le contenu de l’archive dans un dépôt GitHub dédié, puis connecter ce dépôt à un service Railway. Si le dépôt contient plusieurs projets, sélectionner la racine qui contient **ce Dockerfile**. Dans les variables du service, saisir les valeurs Discord, OpenRouter et Neon. `POSTGRES_PASSWORD` et `TEI_IMAGE_TAG` servent uniquement à Compose.
 5. Railway détecte le Dockerfile. Garder une seule réplique, la commande de démarrage de l’image, une politique de redémarrage **On Failure** et le champ de healthcheck HTTP vide. Déployer puis ouvrir les logs du service. Le processus utilise un WebSocket sortant. `railway.json` est fourni pour les anciens services qui prennent encore ce format en charge. [Déploiement par Dockerfile](https://docs.railway.com/builds/dockerfiles) · [Paramétrage Railway](https://docs.railway.com/config-as-code)
+
+## La fiche de conversation
+
+Clawd prépare ta fiche par défaut avec ton pseudo Discord et ses réglages habituels. Elle est consultable dès le premier échange avec « @Clawd montre-moi ma fiche ». « @Clawd fais ma fiche » l’enregistre. Tu peux ensuite lui dire « appelle-moi Nox », « parle-moi comme à un pote », « réponds-moi plus court » ou « réponds-moi en détail ». Une demande qui fixe directement un réglage crée aussi la fiche. « Montre-moi ma fiche » affiche les réglages actuels, « oublie mon surnom » rétablit ton pseudo et « supprime ma fiche » efface la fiche. En dehors d’AGENTS, mentionne Clawd dans chaque demande.
+
+Clawd reconnaît l’auteur par l’identifiant de son compte, même en cas d’homonymie ou de changement de pseudo. En MP, les mêmes phrases gèrent une fiche propre au tête-à-tête. Chaque membre contrôle ses réglages. Les messages ordinaires des autres membres ne remplissent pas sa fiche.
 
 ## Vérifier le bot sur Discord
 

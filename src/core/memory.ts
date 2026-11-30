@@ -27,9 +27,10 @@ export async function rememberMessage(m: {
   });
 }
 
-export async function recentMessages(channelId: string, limit = config.channelBufferSize) {
-  const { rows } = await pool.query<{ author_name: string; content: string }>(
-    'SELECT author_name, content FROM messages WHERE channel_id=$1 ORDER BY id DESC LIMIT $2', [channelId, limit]);
+export async function recentMessages(guildId: string, channelId: string, speakerId: string, limit = config.channelBufferSize) {
+  const { rows } = await pool.query<{ author_name: string; content: string; de_interlocuteur: boolean }>(
+    'SELECT author_name, content, author_id=$3 AS de_interlocuteur FROM messages WHERE guild_id=$1 AND channel_id=$2 ORDER BY id DESC LIMIT $4',
+    [guildId, channelId, speakerId, limit]);
   return rows.reverse();
 }
 
@@ -38,6 +39,7 @@ async function erase(db: PoolClient, guildId: string, userId: string) {
   await db.query(`INSERT INTO memory_revisions (guild_id,revision) VALUES ($1,1)
     ON CONFLICT (guild_id) DO UPDATE SET revision=memory_revisions.revision+1, erased_at=now()`, [guildId]);
   const messages = await db.query('DELETE FROM messages WHERE guild_id=$1 AND author_id=$2', keys);
+  await db.query('DELETE FROM member_profiles WHERE scope_id=$1 AND user_id=$2', keys);
   const facts = await db.query('DELETE FROM user_facts WHERE guild_id=$1 AND user_id=$2', keys);
   await db.query('DELETE FROM channel_summaries WHERE guild_id=$1 AND $2=ANY(author_ids)', keys);
   await db.query('DELETE FROM knowledge WHERE guild_id=$1 AND $2=ANY(author_ids)', keys);

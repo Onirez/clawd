@@ -13,6 +13,8 @@
 | Respecter l’identité, les capacités et les permissions | Le propriétaire est identifié via Discord. Les trois opérations disponibles exigent le plan exact et une confirmation liée à sa destination et à son auteur. Tests du refus pour un tiers, de la révocation de droits, de l’expiration et du double clic. |
 | Protéger les données et la sortie Discord | Tests sur des coordonnées et secrets reconnaissables, des réponses générées au format interne, une fausse action réussie, les mentions de masse et la limite de 1 990 caractères. |
 
+La suite vérifie aussi la reconnaissance d’un auteur après un changement de pseudo, les homonymes et les fiches de conversation. Les tests de fiche couvrent la création, la modification par le membre, l’usage des préférences dans la réponse, la séparation entre serveur et MP et l’effacement.
+
 ## Essais avec le modèle en service
 
 Cinq conversations fictives ont utilisé la configuration OpenRouter de Clawd sur Railway. Les appels de vérification n’ont publié aucun message sur Discord.

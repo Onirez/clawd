@@ -16,7 +16,8 @@ export const help: Command = {
       .setDescription(
         'Je réponds à vos questions en m’appuyant sur la documentation du serveur ' +
         (live ? 'et sur les dix derniers messages de ce salon. Si un détail manque, je peux remonter à 25 puis à 50 messages. L’extrait est transmis à OpenRouter pour la réponse. /optout exclut tes messages.'
-          : 'et sur les échanges adressés au bot dans ce salon.'),
+          : 'et sur les échanges adressés au bot dans ce salon.') +
+        ' Dis « fais ma fiche » pour la créer, « montre-moi ma fiche » pour la consulter ou « supprime ma fiche » pour l’effacer.',
       )
       .addFields(
         { name: '/help', value: 'Affiche ce message.' },
